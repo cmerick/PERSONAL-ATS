@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+*.log
+.DS_Store
+Thumbs.db
+
+backend/storage/
+backend/dist/
+
+frontend/dist/
+
+coverage/
+.vscode/
+.idea/
+*.tsbuildinfo

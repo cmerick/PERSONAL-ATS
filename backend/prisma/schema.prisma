@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Seniority {
+  INTERNSHIP
+  JUNIOR
+  MID
+  SENIOR
+  SPECIALIST
+}
+
+enum WorkModel {
+  ONSITE
+  HYBRID
+  REMOTE
+}
+
+enum EmploymentType {
+  CLT
+  PJ
+  INTERNSHIP
+  FREELANCE
+  CONTRACT
+  TEMPORARY
+}
+
+enum JobStatus {
+  OPEN
+  PAUSED
+  CLOSED
+}
+
+enum RequirementKind {
+  MANDATORY
+  DESIRABLE
+}
+
+enum RequirementCategory {
+  PROGRAMMING_LANGUAGE
+  FRAMEWORK
+  DATABASE
+  ARCHITECTURE
+  INFRASTRUCTURE_CLOUD
+  DEVOPS_TOOLS
+  PROFESSIONAL_EXPERIENCE
+  EDUCATION
+  LANGUAGE
+  BEHAVIORAL
+}
+
+enum ResumeProcessingStatus {
+  PENDING
+  EXTRACTED
+  NO_TEXT
+  NEEDS_OCR
+  FAILED
+  DUPLICATE
+}
+
+enum RequirementMatchStatus {
+  MATCH
+  PARTIAL_MATCH
+  NO_MATCH
+  NOT_EVALUABLE
+}
+
+enum AnalysisStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum HumanEvaluationStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  TALENT_POOL
+}
+
+model Job {
+  id             String         @id @default(uuid())
+  title          String
+  company        String?
+  description    String         @db.Text
+  seniority      Seniority
+  workModel      WorkModel
+  employmentType EmploymentType
+  status         JobStatus      @default(OPEN)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  requirements JobRequirement[]
+  resumes      Resume[]
+  analyses     ResumeAnalysis[]
+}
+
+model JobRequirement {
+  id          String              @id @default(uuid())
+  jobId       String
+  name        String
+  description String              @db.Text
+  category    RequirementCategory
+  kind        RequirementKind
+  weight      Float
+  sortOrder   Int                 @default(0)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  job         Job                      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  evaluations RequirementEvaluation[]
+
+  @@index([jobId])
+}
+
+model Candidate {
+  id                String   @id @default(uuid())
+  name              String?
+  email             String?
+  phone             String?
+  city              String?
+  state             String?
+  professionalTitle String?
+  identityKey       String?  @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  resumes  Resume[]
+  notes    CandidateNote[]
+  analyses ResumeAnalysis[]
+
+  @@index([email])
+}
+
+model Resume {
+  id               String                 @id @default(uuid())
+  jobId            String
+  candidateId      String?
+  originalFileName String
+  storagePath      String
+  mimeType         String
+  fileSizeBytes    Int
+  contentHash      String
+  extractedText    String?                @db.Text
+  pageCount        Int?
+  processingStatus ResumeProcessingStatus @default(PENDING)
+  processingError  String?
+  importedAt       DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate Candidate?       @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  analyses  ResumeAnalysis[]
+
+  @@unique([jobId, contentHash])
+  @@index([jobId])
+  @@index([candidateId])
+  @@index([contentHash])
+}
+
+model ResumeAnalysis {
+  id                     String                @id @default(uuid())
+  jobId                  String
+  resumeId               String
+  candidateId            String?
+  status                 AnalysisStatus        @default(PENDING)
+  humanEvaluationStatus  HumanEvaluationStatus @default(PENDING)
+  score                  Float?
+  scoreBreakdown         Json?
+  aiPayload              Json?
+  summary                String?               @db.Text
+  estimatedSeniority     Seniority?
+  estimatedYears         Float?
+  strengths              Json?
+  attentionPoints        Json?
+  technologies           Json?
+  education              Json?
+  relevantExperiences    Json?
+  overallCompatibility   String?
+  humanReviewRecommended Boolean?
+  humanReviewReason      String?
+  modelName              String?
+  modelVersion           String?
+  criteriaVersion        String                @default("1.0.0")
+  startedAt              DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  job         Job                      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  resume      Resume                   @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  candidate   Candidate?               @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  evaluations RequirementEvaluation[]
+  logs        AnalysisLog[]
+
+  @@index([jobId, score])
+  @@index([resumeId])
+  @@index([candidateId])
+  @@index([status])
+}
+
+model RequirementEvaluation {
+  id              String                  @id @default(uuid())
+  analysisId      String
+  requirementId   String
+  status          RequirementMatchStatus
+  evidence        String?                 @db.Text
+  evidenceSection String?
+  confidence      Float
+  assignedScore   Float
+  createdAt       DateTime                @default(now())
+
+  analysis    ResumeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  requirement JobRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, requirementId])
+  @@index([requirementId])
+}
+
+model CandidateNote {
+  id          String   @id @default(uuid())
+  candidateId String
+  jobId       String?
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId])
+}
+
+model AnalysisLog {
+  id         String   @id @default(uuid())
+  analysisId String
+  step       String
+  level      String
+  message    String
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  analysis ResumeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([analysisId])
+}
