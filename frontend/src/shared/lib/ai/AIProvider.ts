@@ -22,6 +22,7 @@ export interface AIProviderStatus {
   availability: ModelAvailability;
   downloadProgress: number | null;
   message: string;
+  usesTranslator: boolean;
   translator?: TranslatorStatus;
   translatorReady: boolean;
   translatorReadiness: TranslatorReadiness;
@@ -46,6 +47,8 @@ export interface AnalyzeResumeOptions {
 
 export interface AIProvider {
   readonly name: string;
+  readonly modelVersion: string;
+  readonly usesTranslator: boolean;
   getStatus(): Promise<AIProviderStatus>;
   ensureTranslator(options?: AIInitializeOptions): Promise<void>;
   ensureLanguageModel(options?: AIInitializeOptions): Promise<void>;

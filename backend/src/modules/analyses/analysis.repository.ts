@@ -46,6 +46,55 @@ export const analysisRepository = {
     });
   },
 
+  deleteByResume(jobId: string, resumeId: string, exceptId?: string) {
+    return prisma.resumeAnalysis.deleteMany({
+      where: {
+        jobId,
+        resumeId,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+    });
+  },
+
+  replaceForResume(input: {
+    jobId: string;
+    resumeId: string;
+    candidateId: string | null;
+    criteriaVersion: string;
+    message: string;
+  }) {
+    return prisma.$transaction(async (tx) => {
+      await tx.resumeAnalysis.deleteMany({
+        where: { jobId: input.jobId, resumeId: input.resumeId },
+      });
+
+      const analysis = await tx.resumeAnalysis.create({
+        data: {
+          status: "PENDING",
+          criteriaVersion: input.criteriaVersion,
+          job: { connect: { id: input.jobId } },
+          resume: { connect: { id: input.resumeId } },
+          ...(input.candidateId ? { candidate: { connect: { id: input.candidateId } } } : {}),
+        },
+        include: {
+          candidate: true,
+          resume: true,
+        },
+      });
+
+      await tx.analysisLog.create({
+        data: {
+          step: "created",
+          level: "INFO",
+          message: input.message,
+          analysis: { connect: { id: analysis.id } },
+        },
+      });
+
+      return analysis;
+    });
+  },
+
   createMany(data: Prisma.ResumeAnalysisCreateManyInput[]) {
     return prisma.resumeAnalysis.createMany({ data, skipDuplicates: false });
   },

@@ -11,6 +11,7 @@ import { endpoints } from "../../shared/services/api";
 import type { Job, Resume, ResumeAnalysis } from "../../shared/types";
 import { useAnalysisRunner } from "../../shared/hooks/useAnalysisRunner";
 import { useAiAvailability } from "../../shared/hooks/useAiAvailability";
+import { aiProviderLabel, useAiProviderId } from "../../shared/lib/ai/aiProviderRegistry";
 import { analysisStatusLabels } from "../../shared/lib/labels";
 import { cn } from "../../shared/lib/cn";
 import { AnalysisRunBoard } from "./AnalysisRunBoard";
@@ -44,7 +45,9 @@ export function AnalysesPage() {
   const resumes = useQuery({ queryKey: ["resumes", jobId], queryFn: () => endpoints.resumes(jobId!) as Promise<Resume[]>, enabled: Boolean(jobId) });
   const analyses = useQuery({ queryKey: ["analyses", jobId], queryFn: () => endpoints.analyses(jobId!) as Promise<ResumeAnalysis[]>, enabled: Boolean(jobId) });
   const ai = useAiAvailability();
+  const providerId = useAiProviderId();
   const runner = useAnalysisRunner(jobId ?? "");
+  const modelLabel = aiProviderLabel(providerId);
 
   const analyzable = resumes.data?.filter((item) => item.processingStatus === "EXTRACTED") ?? [];
   const latest = latestAnalysisByResume(analyses.data ?? []);
@@ -67,7 +70,14 @@ export function AnalysesPage() {
 
   return (
     <>
-      <Header title="Análises" subtitle="O Gemini Nano interpreta os currículos no Chrome. A pontuação é calculada no backend." />
+      <Header
+        title="Análises"
+        subtitle={
+          providerId === "ollama"
+            ? "O gpt-oss:20b interpreta os currículos no Ollama local. A pontuação é calculada no backend."
+            : "O Gemini Nano interpreta os currículos no Chrome. A pontuação é calculada no backend."
+        }
+      />
       <div className="space-y-6 p-8">
         <JobNav />
         <Card className="flex flex-wrap items-center justify-between gap-4">
@@ -89,7 +99,7 @@ export function AnalysesPage() {
           </div>
         </Card>
 
-        <AnalysisRunBoard progress={runner.progress} />
+        <AnalysisRunBoard progress={runner.progress} modelLabel={modelLabel} usesTranslator={providerId === "gemini-nano"} />
 
         {resumes.isLoading || analyses.isLoading ? <Spinner label="Carregando análises..." /> : null}
         {analyzable.length === 0 && !resumes.isLoading ? (

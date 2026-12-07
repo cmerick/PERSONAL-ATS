@@ -27,7 +27,7 @@ describe("computeAdherenceScore", () => {
     expect(result.score).toBe(68);
   });
 
-  it("não trata NOT_EVALUABLE como incompatibilidade", () => {
+  it("conta NOT_EVALUABLE com 25% do peso", () => {
     const withGap = computeAdherenceScore({
       requirements,
       evaluations: [
@@ -52,9 +52,11 @@ describe("computeAdherenceScore", () => {
       estimatedSeniority: null,
     });
 
-    expect(withGap.breakdown.baseScore).toBe(100);
+    expect(withGap.breakdown.baseScore).toBe(77.5);
     expect(asNoMatch.breakdown.baseScore).toBe(70);
     expect(withGap.score).toBeGreaterThan(asNoMatch.score);
+    expect(withGap.breakdown.items.find((item) => item.requirementId === "aws")?.factor).toBe(0.25);
+    expect(withGap.breakdown.items.every((item) => item.includedInScore)).toBe(true);
   });
 
   it("aplica multiplicador quando requisitos obrigatórios não são identificados", () => {

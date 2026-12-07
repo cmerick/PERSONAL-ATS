@@ -4,22 +4,20 @@ import { Card } from "../../shared/components/Card";
 import { cn } from "../../shared/lib/cn";
 import type { AnalysisProgress, ResumeRunItem, ResumeRunStage } from "../../shared/hooks/useAnalysisRunner";
 
-const PIPELINE: Array<{ id: ResumeRunStage; label: string; icon: typeof FileText }> = [
+const PIPELINE: Array<{ id: ResumeRunStage; label: string; icon: typeof FileText; translatorOnly?: boolean }> = [
   { id: "fetching_text", label: "Texto", icon: FileText },
-  { id: "translating_in", label: "pt → en", icon: Languages },
-  { id: "prompting", label: "Gemini Nano", icon: Sparkles },
-  { id: "translating_out", label: "en → pt", icon: Languages },
+  { id: "translating_in", label: "pt → en", icon: Languages, translatorOnly: true },
+  { id: "prompting", label: "Modelo", icon: Sparkles },
+  { id: "translating_out", label: "en → pt", icon: Languages, translatorOnly: true },
   { id: "scoring", label: "Pontuação", icon: Calculator },
 ];
-
-const pipelineOrder: ResumeRunStage[] = PIPELINE.map((item) => item.id);
 
 const stageLabels: Record<ResumeRunStage, string> = {
   queued: "Na fila",
   skipped: "Ignorado",
   fetching_text: "Buscando texto",
   translating_in: "Traduzindo para inglês",
-  prompting: "Gemini Nano interpretando",
+  prompting: "Modelo interpretando",
   translating_out: "Traduzindo evidências",
   scoring: "Calculando pontuação",
   completed: "Concluído",
@@ -27,10 +25,10 @@ const stageLabels: Record<ResumeRunStage, string> = {
   cancelled: "Cancelado",
 };
 
-function stageIndex(stage: ResumeRunStage) {
-  if (stage === "completed") return pipelineOrder.length;
+function stageIndex(stage: ResumeRunStage, order: ResumeRunStage[]) {
+  if (stage === "completed") return order.length;
   if (stage === "queued" || stage === "skipped" || stage === "cancelled" || stage === "failed") return -1;
-  return pipelineOrder.indexOf(stage);
+  return order.indexOf(stage);
 }
 
 function itemTone(stage: ResumeRunStage): "ok" | "warn" | "danger" | "info" | "neutral" {
@@ -41,13 +39,20 @@ function itemTone(stage: ResumeRunStage): "ok" | "warn" | "danger" | "info" | "n
   return "info";
 }
 
-function Pipeline({ item }: { item: ResumeRunItem }) {
+function Pipeline({
+  item,
+  steps,
+}: {
+  item: ResumeRunItem;
+  steps: Array<{ id: ResumeRunStage; label: string; icon: typeof FileText }>;
+}) {
+  const order = steps.map((step) => step.id);
   const pointer = item.stage === "completed" ? "completed" : (item.at ?? item.stage);
-  const current = stageIndex(pointer);
+  const current = stageIndex(pointer, order);
 
   return (
     <ol className="mt-3 flex flex-wrap items-center gap-1">
-      {PIPELINE.map((step, index) => {
+      {steps.map((step, index) => {
         const Icon = step.icon;
         const failed = item.stage === "failed" && current === index;
         const done = item.stage === "completed" || (current > index && !failed);
@@ -74,7 +79,18 @@ function Pipeline({ item }: { item: ResumeRunItem }) {
   );
 }
 
-export function AnalysisRunBoard({ progress }: { progress: AnalysisProgress }) {
+export function AnalysisRunBoard({
+  progress,
+  modelLabel = "Gemini Nano",
+  usesTranslator = true,
+}: {
+  progress: AnalysisProgress;
+  modelLabel?: string;
+  usesTranslator?: boolean;
+}) {
+  const steps = PIPELINE.filter((step) => usesTranslator || !step.translatorOnly).map((step) =>
+    step.id === "prompting" ? { ...step, label: modelLabel } : step,
+  );
   if (progress.stage === "idle" && progress.items.length === 0) {
     return null;
   }
@@ -97,7 +113,7 @@ export function AnalysisRunBoard({ progress }: { progress: AnalysisProgress }) {
               : progress.stage === "cancelled"
                 ? "Lote cancelado"
                 : progress.stage === "downloading" || progress.stage === "initializing"
-                  ? "Preparando modelos"
+                  ? "Preparando o modelo"
                   : `Analisando currículo ${progress.current} de ${progress.total}`}
           </p>
           <p className="mt-1 text-sm text-slate-500">{progress.message}</p>
@@ -130,7 +146,7 @@ export function AnalysisRunBoard({ progress }: { progress: AnalysisProgress }) {
           <p className="text-xs font-semibold tracking-wide text-indigo-500 uppercase">Em andamento</p>
           <p className="mt-1 font-medium text-slate-900">{active.name}</p>
           <p className="text-sm text-indigo-700">{active.message}</p>
-          <Pipeline item={active} />
+          <Pipeline item={active} steps={steps} />
         </div>
       ) : null}
 
@@ -142,9 +158,13 @@ export function AnalysisRunBoard({ progress }: { progress: AnalysisProgress }) {
                 <p className="font-medium text-slate-800">{item.name}</p>
                 <p className="text-xs text-slate-500">{item.error ?? item.message}</p>
               </div>
-              <Badge tone={itemTone(item.stage)}>{stageLabels[item.stage]}</Badge>
+              <Badge tone={itemTone(item.stage)}>
+                {item.stage === "prompting" ? `${modelLabel} interpretando` : stageLabels[item.stage]}
+              </Badge>
             </div>
-            {item.stage !== "queued" && item.stage !== "skipped" && item.stage !== "cancelled" ? <Pipeline item={item} /> : null}
+            {item.stage !== "queued" && item.stage !== "skipped" && item.stage !== "cancelled" ? (
+              <Pipeline item={item} steps={steps} />
+            ) : null}
           </li>
         ))}
       </ul>

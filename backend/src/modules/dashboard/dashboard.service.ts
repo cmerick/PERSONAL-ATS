@@ -4,6 +4,7 @@ import { analysisService } from "../analyses/analysis.service.js";
 import { classifyAdherenceBand } from "../analyses/scoring.js";
 import { ValidationError } from "../shared/errors/AppError.js";
 import type { RequirementCategory, Seniority } from "@prisma/client";
+import { keepLatest } from "../analyses/latestPerResume.js";
 
 const SENIORITY_KEYS: Seniority[] = ["INTERNSHIP", "JUNIOR", "MID", "SENIOR", "SPECIALIST"];
 
@@ -15,12 +16,17 @@ export const dashboardService = {
       prisma.resumeAnalysis.count(),
       prisma.resumeAnalysis.findMany({
         where: { status: "COMPLETED", score: { not: null } },
-        select: { score: true, jobId: true },
+        select: { score: true, jobId: true, resumeId: true, createdAt: true },
       }),
     ]);
 
     const openJobs = await prisma.job.count({ where: { status: "OPEN" } });
-    const scores = completed.map((item) => item.score as number);
+    const latestCompleted = keepLatest(
+      completed,
+      (item) => `${item.jobId}:${item.resumeId}`,
+      (item) => item.createdAt,
+    );
+    const scores = latestCompleted.map((item) => item.score as number);
     const averageScore = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
     const recentJobs = await prisma.job.findMany({
       orderBy: { createdAt: "desc" },
@@ -35,7 +41,7 @@ export const dashboardService = {
       openJobs,
       resumes,
       analyses,
-      completedAnalyses: completed.length,
+      completedAnalyses: latestCompleted.length,
       averageScore: averageScore === null ? null : Math.round(averageScore * 10) / 10,
       highAdherence: scores.filter((score) => score >= 80).length,
       recentJobs,
@@ -55,8 +61,9 @@ export const dashboardService = {
       }),
     ]);
 
-    const completed = analyses.filter((item) => item.status === "COMPLETED" && item.score !== null);
-    const pending = analyses.filter((item) => item.status === "PENDING" || item.status === "RUNNING").length;
+    const currentAnalyses = keepLatest(analyses, (item) => item.resumeId, (item) => item.createdAt);
+    const completed = currentAnalyses.filter((item) => item.status === "COMPLETED" && item.score !== null);
+    const pending = currentAnalyses.filter((item) => item.status === "PENDING" || item.status === "RUNNING").length;
     const scores = completed.map((item) => item.score as number);
     const averageScore = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
     const maxScore = scores.length ? Math.max(...scores) : null;

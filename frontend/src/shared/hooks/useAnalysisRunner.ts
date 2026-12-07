@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { endpoints } from "../services/api";
 import { AIProviderError } from "../lib/ai/AIProvider";
-import { aiProvider } from "../lib/ai/GeminiNanoProvider";
+import { getAiProvider } from "../lib/ai/aiProviderRegistry";
 import type { Job, JobRequirement, Resume } from "../types";
 
 export type ResumeRunStage =
@@ -81,7 +81,7 @@ export function useAnalysisRunner(jobId: string) {
         resumeId: null,
         stage: "initializing",
         downloadProgress: null,
-        message: "Preparando modelos on-device...",
+        message: "Preparando o modelo...",
         items,
       });
 
@@ -99,13 +99,14 @@ export function useAnalysisRunner(jobId: string) {
             ...current,
             stage: "downloading",
             downloadProgress: value,
-            message: current.message || `Baixando modelos on-device: ${Math.round(value * 100)}%`,
+            message: current.message || `Baixando o modelo: ${Math.round(value * 100)}%`,
           }));
         },
       };
 
-      await aiProvider.ensureTranslator({ ...report, allowDownload: true });
-      await aiProvider.ensureLanguageModel(report);
+      const provider = getAiProvider();
+      await provider.ensureTranslator({ ...report, allowDownload: true });
+      await provider.ensureLanguageModel(report);
 
       const created = (await endpoints.createAnalyses(
         jobId,
@@ -164,7 +165,7 @@ export function useAnalysisRunner(jobId: string) {
           await endpoints.startAnalysis(item.analysis.id);
           const textPayload = (await endpoints.resumeText(item.resumeId)) as { extractedText: string };
           const started = performance.now();
-          const payload = await aiProvider.analyzeResume(
+          const payload = await provider.analyzeResume(
             {
               job: input.job,
               requirements: input.requirements,
@@ -200,8 +201,8 @@ export function useAnalysisRunner(jobId: string) {
           }));
           await endpoints.submitAnalysisResult(item.analysis.id, {
             payload,
-            modelName: aiProvider.name,
-            modelVersion: "chrome-prompt-api",
+            modelName: provider.name,
+            modelVersion: provider.modelVersion,
             durationMs: Math.round(performance.now() - started),
           });
           setProgress((current) => ({

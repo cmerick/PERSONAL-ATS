@@ -1,23 +1,26 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { aiProvider } from "../lib/ai/GeminiNanoProvider";
+import { getAiProvider, useAiProviderId } from "../lib/ai/aiProviderRegistry";
 
 export function useAiAvailability() {
+  const providerId = useAiProviderId();
   const query = useQuery({
-    queryKey: ["ai-availability"],
-    queryFn: () => aiProvider.getStatus(),
+    queryKey: ["ai-availability", providerId],
+    queryFn: () => getAiProvider().getStatus(),
     refetchInterval: 15_000,
   });
 
   useEffect(() => {
+    const provider = getAiProvider();
+    if (!provider.usesTranslator) return;
     if (!query.data || query.data.translatorReady) return;
     if (query.data.translatorReadiness !== "ready") return;
 
-    void aiProvider
+    void provider
       .ensureTranslator({ allowDownload: false })
       .then(() => query.refetch())
       .catch(() => undefined);
-  }, [query.data, query.refetch]);
+  }, [providerId, query.data, query.refetch]);
 
   return query;
 }

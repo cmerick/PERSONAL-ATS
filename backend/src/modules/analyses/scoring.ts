@@ -1,9 +1,10 @@
 import type { RequirementKind, RequirementMatchStatus, Seniority } from "@prisma/client";
 import { CRITERIA_VERSION, normalizeWeights } from "./weightNormalization.js";
 
-export const MATCH_FACTORS: Record<Exclude<RequirementMatchStatus, "NOT_EVALUABLE">, number> = {
+export const MATCH_FACTORS: Record<RequirementMatchStatus, number> = {
   MATCH: 1,
   PARTIAL_MATCH: 0.5,
+  NOT_EVALUABLE: 0.25,
   NO_MATCH: 0,
 };
 
@@ -123,25 +124,12 @@ export function computeAdherenceScore(input: {
   const evaluations = new Map(input.evaluations.map((item) => [item.requirementId, item]));
   const normalized = normalizeWeights(input.requirements);
 
-  const evaluable = input.requirements.filter((requirement) => {
-    const evaluation = evaluations.get(requirement.id);
-    return evaluation && evaluation.status !== "NOT_EVALUABLE";
-  });
-
-  const scoringWeights = normalizeWeights(
-    evaluable.map((requirement) => ({
-      id: requirement.id,
-      weight: normalized[requirement.id] ?? 0,
-    })),
-  );
-
   const items: ScoreBreakdownItem[] = input.requirements.map((requirement) => {
     const evaluation = evaluations.get(requirement.id);
     const status = evaluation?.status ?? "NOT_EVALUABLE";
-    const included = status !== "NOT_EVALUABLE";
-    const factor = included ? MATCH_FACTORS[status] : null;
-    const scoringWeight = included ? (scoringWeights[requirement.id] ?? 0) : 0;
-    const points = factor === null ? 0 : factor * scoringWeight;
+    const factor = MATCH_FACTORS[status];
+    const scoringWeight = normalized[requirement.id] ?? 0;
+    const points = factor * scoringWeight;
 
     return {
       requirementId: requirement.id,
@@ -153,7 +141,7 @@ export function computeAdherenceScore(input: {
       status,
       factor,
       points,
-      includedInScore: included,
+      includedInScore: true,
     };
   });
 
@@ -174,12 +162,12 @@ export function computeAdherenceScore(input: {
 
   const justification: string[] = [];
   justification.push(
-    `Pontuação-base ${round1(baseScore)} calculada com pesos normalizados para 100%, redistribuindo requisitos inconclusivos (NOT_EVALUABLE).`,
+    `Pontuação-base ${round1(baseScore)} calculada com pesos normalizados para 100%. MATCH vale 100% do peso, PARTIAL_MATCH 50%, NOT_EVALUABLE 25% e NO_MATCH 0%.`,
   );
 
   if (mandatory.inconclusive + desirable.inconclusive > 0) {
     justification.push(
-      `${mandatory.inconclusive + desirable.inconclusive} requisito(s) inconclusivo(s) foram excluídos do denominador para não tratar ausência de evidência como incompatibilidade.`,
+      `${mandatory.inconclusive + desirable.inconclusive} requisito(s) inconclusivo(s) entraram com 25% do peso. Ausência de informação no currículo é NO_MATCH; inconclusivo fica para texto cortado, ilegível ou impossível de julgar.`,
     );
   }
 

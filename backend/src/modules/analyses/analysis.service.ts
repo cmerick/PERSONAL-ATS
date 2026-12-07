@@ -10,6 +10,7 @@ import { computeAdherenceScore } from "./scoring.js";
 import { withPositions } from "./ranking.js";
 import { analysisRepository } from "./analysis.repository.js";
 import { reconcileRequirementEvaluations } from "./requirementReconciliation.js";
+import { keepLatest } from "./latestPerResume.js";
 
 function mapEvaluations(payload: AnalysisResultPayload, scored: ReturnType<typeof computeAdherenceScore>) {
   const pointsByRequirement = new Map(scored.breakdown.items.map((item) => [item.requirementId, item]));
@@ -80,23 +81,17 @@ export const analysisService = {
 
       const latest = await analysisRepository.findLatestByResume(jobId, resume.id);
       if (latest && (latest.status === "PENDING" || latest.status === "RUNNING")) {
+        await analysisRepository.deleteByResume(jobId, resume.id, latest.id);
         created.push({ resumeId: resume.id, skipped: false, analysis: latest });
         continue;
       }
 
-      const analysis = await analysisRepository.create({
-        status: "PENDING",
+      const analysis = await analysisRepository.replaceForResume({
+        jobId,
+        resumeId: resume.id,
+        candidateId: resume.candidateId,
         criteriaVersion: CRITERIA_VERSION,
-        job: { connect: { id: jobId } },
-        resume: { connect: { id: resume.id } },
-        ...(resume.candidateId ? { candidate: { connect: { id: resume.candidateId } } } : {}),
-      });
-
-      await analysisRepository.addLog({
-        step: "created",
-        level: "INFO",
         message: `Análise criada para a vaga ${job.title}`,
-        analysis: { connect: { id: analysis.id } },
       });
 
       created.push({ resumeId: resume.id, skipped: false, analysis });
@@ -307,7 +302,11 @@ export const analysisService = {
     },
   ) {
     await jobService.getById(jobId);
-    const analyses = await analysisRepository.listByJob(jobId);
+    const analyses = keepLatest(
+      await analysisRepository.listByJob(jobId),
+      (item) => item.resumeId,
+      (item) => item.createdAt,
+    );
     const completed = analyses.filter((item) => item.status === "COMPLETED" && item.score !== null);
 
     const mapped = completed.map((analysis) => {

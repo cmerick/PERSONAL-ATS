@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { BriefcaseBusiness, LayoutDashboard, Sparkles } from "lucide-react";
 import { useAiAvailability } from "../../shared/hooks/useAiAvailability";
+import { aiProviderLabel, useAiProviderId } from "../../shared/lib/ai/aiProviderRegistry";
 import { translatorReadinessHints, translatorReadinessLabels } from "../../shared/lib/labels";
 import { cn } from "../../shared/lib/cn";
 
@@ -12,7 +13,8 @@ const items = [
 
 export function Sidebar() {
   const ai = useAiAvailability();
-  const translatorReadiness = ai.data?.translatorReadiness;
+  const providerId = useAiProviderId();
+  const translatorReadiness = ai.data?.usesTranslator ? ai.data.translatorReadiness : undefined;
   const translatorTone =
     translatorReadiness === "ready"
       ? "text-emerald-300"
@@ -25,7 +27,9 @@ export function Sidebar() {
       <div className="px-6 py-6">
         <p className="text-xs font-semibold tracking-[0.2em] text-indigo-300 uppercase">ATS Pessoal</p>
         <h1 className="mt-2 text-xl font-bold text-white">Análise de Currículos</h1>
-        <p className="mt-2 text-sm text-slate-400">Classificação local com Gemini Nano</p>
+        <p className="mt-2 text-sm text-slate-400">
+          {providerId === "ollama" ? "Classificação local com Ollama" : "Classificação local com Gemini Nano"}
+        </p>
       </div>
       <nav className="flex flex-1 flex-col gap-1 px-3">
         {items.map((item) => (
@@ -49,6 +53,27 @@ export function Sidebar() {
         {translatorReadiness ? (
           <p className={cn("font-semibold", translatorTone)} title={translatorReadinessHints[translatorReadiness]}>
             {translatorReadinessLabels[translatorReadiness]}
+          </p>
+        ) : providerId === "ollama" ? (
+          <p
+            className={cn(
+              "font-semibold",
+              ai.data?.availability === "available"
+                ? "text-emerald-300"
+                : ai.data?.availability === "downloadable" || ai.data?.availability === "downloading"
+                  ? "text-amber-300"
+                  : "text-rose-300",
+            )}
+          >
+            {ai.data?.availability === "available"
+              ? `${aiProviderLabel(providerId)} no Ollama`
+              : ai.data?.availability === "downloadable"
+                ? "Modelo para baixar"
+                : ai.data?.availability === "downloading"
+                  ? "Baixando modelo"
+                  : ai.data
+                    ? "Ollama indisponível"
+                    : "Verificando Ollama..."}
           </p>
         ) : (
           <p>Verificando tradutor...</p>

@@ -33,6 +33,8 @@ function availabilityMessage(availability: AIProviderStatus["availability"]) {
 
 export class GeminiNanoProvider implements AIProvider {
   readonly name = "gemini-nano";
+  readonly modelVersion = "chrome-prompt-api";
+  readonly usesTranslator = true;
   private session: LanguageModelSession | null = null;
   private translator = new ChromeTranslatorBridge();
   private downloadProgress: number | null = null;
@@ -71,6 +73,7 @@ export class GeminiNanoProvider implements AIProvider {
       availability,
       downloadProgress: this.downloadProgress,
       message,
+      usesTranslator: true,
       translator,
       translatorReady,
       translatorReadiness,
@@ -250,5 +253,3 @@ export class GeminiNanoProvider implements AIProvider {
     }
   }
 }
-
-export const aiProvider: AIProvider = new GeminiNanoProvider();

@@ -3,7 +3,7 @@ export interface WeightedItem {
   weight: number;
 }
 
-export const CRITERIA_VERSION = "1.0.0";
+export const CRITERIA_VERSION = "1.1.0";
 
 export function normalizeWeights(items: WeightedItem[]): Record<string, number> {
   if (items.length === 0) {
